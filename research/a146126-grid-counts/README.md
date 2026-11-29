@@ -7,3 +7,5 @@ The Lean theorem `GridBoardCoefficient.count_eq_fiber` identifies the registered
 The C++ implementation independently reproduces the six terms. The direct row-mask program and the component program agree at width 10. To replay the Lean work, build the merged dependency `OMAReductions.R_oeis_a146126_R1` in the desk’s pinned environment, then run `lake env bash /absolute/path/to/this/directory/replay.sh` from that environment.
 
 A full solution still needs a kernel-certified evaluation of the six finite counts. The accompanying numerical programs provide test values for that work.
+
+Upstream review is open on [PR #125310](https://github.com/lefttosolve2/open-math-agents/pull/125310). It registers the geometry lemma as one step and the six numerical evaluations as a second step. The standalone ordinary-checker submission for the geometry is included as `MarkedFamilyStep.lean`. The signed histogram now has an exact Lean construction and a proof that it represents all singleton and conflicting-pair terms. The packed arithmetic proof validates all nine coordinates.

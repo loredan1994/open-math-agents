@@ -5,6 +5,6 @@ out="$(mktemp -d)"
 trap 'rm -rf "$out"' EXIT
 cd "$src"
 export LEAN_PATH="$out:$LEAN_PATH"
-for mod in Grow Good Marking Balance Recurrence Residual TwiceLog BoardCoefficient WindowMultiplicity GridRecurrence PairFilter; do
+for mod in Grow Good Marking Balance Recurrence Residual TwiceLog BoardCoefficient WindowMultiplicity GridRecurrence PairFilter PackedWindow Eval EvalHistogram Histogram Normalize Sound Jump Place FinalShapes ZeroOnly Unique Table HistFold HistSingle PairCodes PairSum PairHistogram; do
   lean -DrelaxedAutoImplicit=false -DmaxSynthPendingDepth=3 -o "$out/$mod.olean" "$mod.lean"
 done
