@@ -1,0 +1,38 @@
+name: Verify the two-dimensional Poincare theorem
+
+on:
+  push:
+    branches: [research/poincare-dimension-two]
+    paths:
+      - 'research/poincare-dimension-two/**'
+      - '.github/workflows/verify-poincare-bundle.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Fetch the pinned source snapshots
+        run: |
+          git fetch --no-tags --depth 1 origin 31f05f59d63780006265a22057c1cb6de50719c9
+          git init "$RUNNER_TEMP/surfaces"
+          git -C "$RUNNER_TEMP/surfaces" fetch --no-tags --depth 1 https://github.com/mccorvie/classification-of-surfaces e3c7230fe78d7b056a415d9ecae6f77887046b32
+          git init "$RUNNER_TEMP/formal-conjectures"
+          git -C "$RUNNER_TEMP/formal-conjectures" fetch --no-tags --depth 1 https://github.com/google-deepmind/formal-conjectures 9097e2f90e66d2f6244209cb1c07f7120d17ec53
+          git -C "$RUNNER_TEMP/formal-conjectures" checkout --detach FETCH_HEAD
+      - name: Install the Lean toolchain manager
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y elan
+      - name: Build the catalogue environment and verify the proof
+        run: |
+          cd "$RUNNER_TEMP/formal-conjectures"
+          lake exe cache get
+          lake build FormalConjectures.Millennium.Poincare
+          lake env python3 "$GITHUB_WORKSPACE/research/poincare-dimension-two/verify.py" "$RUNNER_TEMP/surfaces"
