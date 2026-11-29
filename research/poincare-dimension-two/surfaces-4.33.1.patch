@@ -1,0 +1,249 @@
+diff --git a/ClassificationOfSurfaces/FiniteCyclicCancellation.lean b/ClassificationOfSurfaces/FiniteCyclicCancellation.lean
+index 843a278..facf326 100644
+--- a/ClassificationOfSurfaces/FiniteCyclicCancellation.lean
++++ b/ClassificationOfSurfaces/FiniteCyclicCancellation.lean
+@@ -652,7 +652,7 @@ def splitSourceSignedIsoExpandSplitTarget {n : ℕ}
+                       (baseFaceEquiv X W k.succ) =
+                     W.get kW := by
+                 simp [target, baseFaceEquiv,
+-                  FiniteCyclicPresentation.boundary, kW]
++                  FiniteCyclicPresentation.boundary, kW] <;> rfl
+               rw [hsourceBoundary, htargetBoundary]
+               change
+                 (P2.retainWord (P2.retainWord (W.get kW))).IsRotated
+diff --git a/ClassificationOfSurfaces/FiniteCyclicFaceMerge.lean b/ClassificationOfSurfaces/FiniteCyclicFaceMerge.lean
+index 82b446b..f2bc932 100644
+--- a/ClassificationOfSurfaces/FiniteCyclicFaceMerge.lean
++++ b/ClassificationOfSurfaces/FiniteCyclicFaceMerge.lean
+@@ -445,8 +445,7 @@ theorem source_boundary_selected {n : ℕ}
+     (source U V W).boundary (selectedFace U V W) =
+       P2.retainWord U ++ [.pos (P1.freshEdge n)] := by
+   simp [source, selectedFace, targetCut, P2.selectedBoundary,
+-    P2.selectedOrientedBoundary, P2.freshEdge, target]
+-  rfl
++    P2.selectedOrientedBoundary, P2.freshEdge, target] <;> rfl
+ 
+ @[simp]
+ theorem source_boundary_right {n : ℕ}
+@@ -455,8 +454,7 @@ theorem source_boundary_right {n : ℕ}
+     (source U V W).boundary (rightFace U V W) =
+       [.neg (P1.freshEdge n)] ++ P2.retainWord V := by
+   simp [source, rightFace, targetCut, P2.rightBoundary,
+-    P2.rightOrientedBoundary, P2.freshEdge, target]
+-  rfl
++    P2.rightOrientedBoundary, P2.freshEdge, target] <;> rfl
+ 
+ @[simp]
+ theorem target_boundary_untouched {n : ℕ}
+diff --git a/ClassificationOfSurfaces/FiniteCyclicP1.lean b/ClassificationOfSurfaces/FiniteCyclicP1.lean
+index 268522a..895a0f9 100644
+--- a/ClassificationOfSurfaces/FiniteCyclicP1.lean
++++ b/ClassificationOfSurfaces/FiniteCyclicP1.lean
+@@ -400,8 +400,7 @@ theorem expand_boundary (P : FiniteCyclicPresentation) (a : P.Edge)
+     (f : P.Face) :
+     (expand P a).boundary (faceEquiv P a f) =
+       expandWord a (P.boundary f) := by
+-  simp [boundary, List.get_eq_getElem, expand, faceEquiv]
+-  rfl
++  simp [boundary, List.get_eq_getElem, expand, faceEquiv] <;> rfl
+ 
+ /-- P1 copies every retained edge's facewise multiplicity. -/
+ theorem faceEdgeMultiplicity_expand_castSucc
+diff --git a/ClassificationOfSurfaces/FiniteCyclicReduction.lean b/ClassificationOfSurfaces/FiniteCyclicReduction.lean
+index 4b732c9..d277e83 100644
+--- a/ClassificationOfSurfaces/FiniteCyclicReduction.lean
++++ b/ClassificationOfSurfaces/FiniteCyclicReduction.lean
+@@ -766,8 +766,7 @@ theorem mergeFaceEquiv_right
+   rw [show
+     (mergeFaceEquiv left right hfg g).val =
+       (lastFace P f).val by
+-    simp [mergeFaceEquiv]
+-    rfl]
++    simp [mergeFaceEquiv] <;> rfl]
+   change P.faces.length - 1 =
+     (mergeMiddleWords P e f g hfg).length + 1
+   rw [mergeMiddleWords_length]
+diff --git a/ClassificationOfSurfaces/FiniteCyclicWordReductionCore.lean b/ClassificationOfSurfaces/FiniteCyclicWordReductionCore.lean
+index 1378a9b..7d9830e 100644
+--- a/ClassificationOfSurfaces/FiniteCyclicWordReductionCore.lean
++++ b/ClassificationOfSurfaces/FiniteCyclicWordReductionCore.lean
+@@ -4363,8 +4363,10 @@ def positiveSourceSignedIso {n : ℕ}
+           P1.freshEdge n := by
+       simp [Cancellation.moveToLast,
+         P1.freshEdge]
+-    rw [Dyck.oneFace_boundary,
+-      P1.expand_boundary, Dyck.oneFace_boundary]
++    erw [Dyck.oneFace_boundary,
++      P1.expand_boundary (Dyck.oneFace (targetWord first second hfirstSecond tail))
++        (Cancellation.lowerEdge second first hfirstSecond) face,
++      Dyck.oneFace_boundary]
+     rw [EdgeRelabeling.map_mapDart_ofEquiv]
+     simp only [sourceWord, targetWord,
+       List.map_append, List.map_cons,
+diff --git a/ClassificationOfSurfaces/Moise/AdaptiveFanComplex.lean b/ClassificationOfSurfaces/Moise/AdaptiveFanComplex.lean
+index 8c5bff2..5cac52c 100644
+--- a/ClassificationOfSurfaces/Moise/AdaptiveFanComplex.lean
++++ b/ClassificationOfSurfaces/Moise/AdaptiveFanComplex.lean
+@@ -3026,6 +3026,7 @@ theorem adaptiveFanExtendedCoordinates_eq_of_faceMap_eq (hU : IsOpen U)
+       U hU t i j a b hxy
+   · exact K.adaptiveFanExtendedCoordinates_eq_of_faceMap_eq_of_tile_ne U hU hfg hxy
+ 
++set_option maxHeartbeats 1000000 in
+ /-- In one adaptive tile, equal global coordinates have equal pulled-back barycentric sums and
+ hence equal images. -/
+ theorem adaptiveFanFaceMap_eq_of_extendedCoordinates_eq_of_same_tile
+diff --git a/ClassificationOfSurfaces/Moise/Anchors.lean b/ClassificationOfSurfaces/Moise/Anchors.lean
+index e1b7bd6..9467f06 100644
+--- a/ClassificationOfSurfaces/Moise/Anchors.lean
++++ b/ClassificationOfSurfaces/Moise/Anchors.lean
+@@ -284,19 +284,19 @@ theorem standardTriangleCircle_carrier :
+       change x ∈ segment ℝ (standardTriangleVertex 0)
+         (standardTriangleVertex ((0 : ZMod 3) + (1 : ZMod 3))) at hi
+       rw [show (0 : ZMod 3) + (1 : ZMod 3) = 1 by decide] at hi
+-      convert hi using 1; rfl
++      convert hi using 1 <;> rfl
+     · refine ⟨0, ?_⟩
+       rw [hface0]
+       change x ∈ segment ℝ (standardTriangleVertex 1)
+         (standardTriangleVertex ((1 : ZMod 3) + (1 : ZMod 3))) at hi
+       rw [show (1 : ZMod 3) + (1 : ZMod 3) = 2 by decide] at hi
+-      convert hi using 1; rfl
++      convert hi using 1 <;> rfl
+     · refine ⟨1, ?_⟩
+       rw [hface1, segment_symm]
+       change x ∈ segment ℝ (standardTriangleVertex 2)
+         (standardTriangleVertex ((2 : ZMod 3) + (1 : ZMod 3))) at hi
+       rw [show (2 : ZMod 3) + (1 : ZMod 3) = 0 by decide] at hi
+-      convert hi using 1; rfl
++      convert hi using 1 <;> rfl
+   · rintro ⟨i, hi⟩
+     have hcases : ∀ j : Fin 3, j = 0 ∨ j = 1 ∨ j = 2 := by decide
+     rcases hcases i with rfl | rfl | rfl
+@@ -305,7 +305,7 @@ theorem standardTriangleCircle_carrier :
+       change x ∈ segment ℝ (standardTriangleVertex 1)
+         (standardTriangleVertex ((1 : ZMod 3) + (1 : ZMod 3)))
+       rw [show (1 : ZMod 3) + (1 : ZMod 3) = 2 by decide]
+-      convert hi using 1; rfl
++      convert hi using 1 <;> rfl
+     · rw [hface1] at hi
+       refine ⟨2, ?_⟩
+       change x ∈ segment ℝ (standardTriangleVertex 2)
+@@ -317,7 +317,7 @@ theorem standardTriangleCircle_carrier :
+       change x ∈ segment ℝ (standardTriangleVertex 0)
+         (standardTriangleVertex ((0 : ZMod 3) + (1 : ZMod 3)))
+       rw [show (0 : ZMod 3) + (1 : ZMod 3) = 1 by decide]
+-      convert hi using 1; rfl
++      convert hi using 1 <;> rfl
+ 
+ /-- **Positive anchor** for `PlaneComplex`: the closed standard triangle as a simplicial
+ complex, with the seven nonempty subsets of its three vertices as faces. -/
+diff --git a/ClassificationOfSurfaces/Moise/ConeExtension.lean b/ClassificationOfSurfaces/Moise/ConeExtension.lean
+index 664e47f..2e6954c 100644
+--- a/ClassificationOfSurfaces/Moise/ConeExtension.lean
++++ b/ClassificationOfSurfaces/Moise/ConeExtension.lean
+@@ -452,7 +452,7 @@ theorem active_support : (active K).support = K.support := by
+     simp only [Set.mem_iUnion] at hx ⊢
+     obtain ⟨s, hs, hxs⟩ := hx
+     exact ⟨s.map K.activeEmbedding, K.mem_activeSimplexes.mp hs,
+-      by simpa only [K.active_cellCarrier] using hxs⟩
++      (K.active_cellCarrier s) ▸ hxs⟩
+   · intro x hx
+     rw [PlaneComplex.support] at hx ⊢
+     simp only [Set.mem_iUnion] at hx ⊢
+@@ -530,7 +530,7 @@ theorem active_subdivides_left {L K : PlaneComplex} (h : L.Subdivides K) :
+   · rw [L.active_support, h.1]
+   · intro s hs
+     obtain ⟨t, ht, hst⟩ := h.2 (s.map L.activeEmbedding) (L.mem_activeSimplexes.mp hs)
+-    exact ⟨t, ht, by simpa only [L.active_cellCarrier] using hst⟩
++    exact ⟨t, ht, (L.active_cellCarrier s).symm ▸ hst⟩
+ 
+ /-- Vertices which occur in at least one abstract face.  Unlike `ActiveVertex`, this removes a
+ vertex whose geometric position happens to lie in the support without being part of any face. -/
+@@ -603,7 +603,7 @@ theorem used_support : (used K).support = K.support := by
+     simp only [Set.mem_iUnion] at hx ⊢
+     obtain ⟨s, hs, hxs⟩ := hx
+     exact ⟨s.map K.usedEmbedding, K.mem_usedSimplexes.mp hs,
+-      by simpa only [K.used_cellCarrier] using hxs⟩
++      (K.used_cellCarrier s) ▸ hxs⟩
+   · intro x hx
+     rw [PlaneComplex.support] at hx ⊢
+     simp only [Set.mem_iUnion] at hx ⊢
+@@ -681,7 +681,7 @@ theorem used_subdivides_left {L K : PlaneComplex} (h : L.Subdivides K) :
+   · rw [L.used_support, h.1]
+   · intro s hs
+     obtain ⟨t, ht, hst⟩ := h.2 (s.map L.usedEmbedding) (L.mem_usedSimplexes.mp hs)
+-    exact ⟨t, ht, by simpa only [L.used_cellCarrier] using hst⟩
++    exact ⟨t, ht, (L.used_cellCarrier s).symm ▸ hst⟩
+ 
+ /-- Values prescribed on an affinely independent family extend to an affine map of the plane. -/
+ theorem exists_affineMap_eqOn_affineIndependent {ι : Type*} [Nonempty ι]
+@@ -732,7 +732,8 @@ theorem exists_affineMap_eqOn_affineIndependent {ι : Type*} [Nonempty ι]
+   refine ⟨g, fun i => ?_⟩
+   have hb : b (embed i) = p i := rfl
+   rw [← hb, hgBasis]
+-  simp [Q, embed, e]
++  simp only [Q, embed, Set.mem_range_self, dite_true]
++  exact congrArg q (e.symm_apply_apply i)
+ 
+ /-- Map a one-dimensional complex by a function affine on every face and injective on its
+ support. -/
+@@ -993,7 +994,7 @@ theorem repositionMap_position (position' : K.Vertex → Plane)
+     simp only [PlaneComplex.baryEval, PlaneComplex.reposition, w, ite_smul,
+       one_smul, zero_smul]
+     exact @Fintype.sum_ite_eq' K.Vertex Plane _
+-      (K.reposition position' hinj haff hface).vertexFintype (Classical.decEq K.Vertex)
++      (K.reposition position' hinj haff hface).vertexFintype (K.reposition position' hinj haff hface).vertexDecidableEq
+       v position'
+   rw [← hsource, K.repositionMap_apply_realization position' hinj haff hface x,
+     htarget]
+diff --git a/ClassificationOfSurfaces/Moise/PlaneComplex.lean b/ClassificationOfSurfaces/Moise/PlaneComplex.lean
+index 9318846..6b7b74e 100644
+--- a/ClassificationOfSurfaces/Moise/PlaneComplex.lean
++++ b/ClassificationOfSurfaces/Moise/PlaneComplex.lean
+@@ -693,15 +693,18 @@ theorem mapAffineEquiv_cellCarrier (e : Plane ≃ᵃ[ℝ] Plane)
+ 
+ theorem mapAffineEquiv_support (e : Plane ≃ᵃ[ℝ] Plane) :
+     (K.mapAffineEquiv e).support = e '' K.support := by
+-  rw [PlaneComplex.support, PlaneComplex.support]
+-  simp only [mapAffineEquiv_simplexes, mapAffineEquiv_cellCarrier]
+   ext x
+-  simp only [Set.mem_iUnion, Set.mem_image]
+   constructor
+-  · rintro ⟨s, hs, y, hy, rfl⟩
+-    exact ⟨y, ⟨s, hs, hy⟩, rfl⟩
+-  · rintro ⟨y, ⟨s, hs, hy⟩, rfl⟩
+-    exact ⟨s, hs, y, hy, rfl⟩
++  · intro hx
++    obtain ⟨s, hs⟩ := Set.mem_iUnion.mp hx
++    obtain ⟨hmem, hx⟩ := Set.mem_iUnion.mp hs
++    obtain ⟨y, hy, rfl⟩ := (K.mapAffineEquiv_cellCarrier e s) ▸ hx
++    exact ⟨y, K.cellCarrier_subset_support hmem hy, rfl⟩
++  · rintro ⟨y, hy, rfl⟩
++    obtain ⟨s, hs⟩ := Set.mem_iUnion.mp hy
++    obtain ⟨hmem, hy⟩ := Set.mem_iUnion.mp hs
++    apply (K.mapAffineEquiv e).cellCarrier_subset_support (s := s) hmem
++    exact (K.mapAffineEquiv_cellCarrier e s).symm ▸ Set.mem_image_of_mem e hy
+ 
+ /-- The two-dimensional faces. -/
+ def cells : Finset (Finset K.Vertex) :=
+@@ -1047,8 +1050,7 @@ theorem Subdivides.mapAffineEquiv {K' K : PlaneComplex} (h : K'.Subdivides K)
+     change s ∈ K'.simplexes at hs
+     obtain ⟨t, ht, hst⟩ := h.2 s hs
+     refine ⟨t, ht, ?_⟩
+-    rw [K'.mapAffineEquiv_cellCarrier, K.mapAffineEquiv_cellCarrier]
+-    exact Set.image_mono hst
++    exact (K'.mapAffineEquiv_cellCarrier e s).symm ▸ (K.mapAffineEquiv_cellCarrier e t).symm ▸ Set.image_mono hst
+ 
+ theorem subordinateTo_subdivides (L K : PlaneComplex)
+     (hsupport : (L.subordinateTo K).support = K.support) :
+@@ -1174,8 +1176,8 @@ theorem affineConjugate {K : PlaneComplex} {f : Plane → Plane} (hf : IsPLOn K
+   obtain ⟨g, hfg⟩ := haffine s hs
+   refine ⟨target.toAffineMap.comp (g.comp source.symm.toAffineMap), ?_⟩
+   intro x hx
+-  rw [K'.mapAffineEquiv_cellCarrier] at hx
+-  obtain ⟨y, hy, rfl⟩ := hx
++  have hx' : x ∈ source '' K'.cellCarrier s := (K'.mapAffineEquiv_cellCarrier source s) ▸ hx
++  obtain ⟨y, hy, rfl⟩ := hx'
+   change target (f (source.symm (source y))) =
+     target (g (source.symm (source y)))
+   rw [source.symm_apply_apply]
