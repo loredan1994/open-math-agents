@@ -1,0 +1,7 @@
+../scratch/discriminator/Supply.lean:215:34: warning: Used `tac1 <;> tac2` where `(tac1; tac2)` would suffice
+
+Note: This linter can be disabled with `set_option linter.unnecessarySeqFocus false`
+'Sun349537.Supply.primorial_obstruction' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Sun349537.Supply.cubic_prime_supply' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Sun349537.Supply.prime_supply' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Sun349537.Supply.quartic_excluded' depends on axioms: [propext, Classical.choice, Quot.sound]
