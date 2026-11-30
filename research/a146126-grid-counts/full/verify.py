@@ -21,7 +21,7 @@ for module,relative in [('OMAStatements.S_oeis_a146126','statements/oeis-a146126
     assert sha256(path.read_bytes()).hexdigest()==expected[relative],f'Unexpected source hash: {relative}'
     sources[module]=path
 version=subprocess.check_output(['lean','--version'],text=True)
-assert 'version 4.33.1 ' in version,version
+assert re.search(r'\bversion 4\.33\.1\b',version),version
 dependencies={}
 for name,p in sources.items():
     imports={dep for line in re.findall(r'^import[ \t]+([^\n]+)',p.read_text(),re.M) for dep in line.split()}
