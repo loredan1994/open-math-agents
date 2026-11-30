@@ -1,0 +1,31 @@
+name: Verify six A146126 grid counts
+on:
+  push:
+    branches: [research/a146126-grid-counts]
+    paths:
+      - 'research/a146126-grid-counts/full/**'
+      - '.github/workflows/verify-six-grids.yml'
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Fetch the pinned formal-conjectures snapshot
+        run: |
+          git init "$RUNNER_TEMP/formal-conjectures"
+          git -C "$RUNNER_TEMP/formal-conjectures" fetch --no-tags --depth 1 https://github.com/google-deepmind/formal-conjectures 9097e2f90e66d2f6244209cb1c07f7120d17ec53
+          git -C "$RUNNER_TEMP/formal-conjectures" checkout --detach FETCH_HEAD
+      - name: Install the Lean toolchain manager
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y elan
+      - name: Replay the proof and check its axioms
+        run: |
+          cd "$RUNNER_TEMP/formal-conjectures"
+          lake exe cache get
+          lake env python3 "$GITHUB_WORKSPACE/research/a146126-grid-counts/full/verify.py"

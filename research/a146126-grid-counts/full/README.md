@@ -1,0 +1,9 @@
+# Six finite counts in R. H. Hardin’s sequence A146126
+
+The theorem `OMA.solution : OMA.R_oeis_a146126_R1.H2` gives the numbers of square boards of widths 13 through 18 under the nine overlapping window constraints and the equal-neighbour condition. In increasing width order the counts are 2,829,619, 4,281,852, 6,235,203, 8,794,216, 12,073,419 and 16,197,324. The exact Lean theorem is in [FullSix.lean](src/FullSix.lean).
+
+R. H. Hardin introduced the sequence. Václav Kotěšovec gave an empirical quartic, Colin Barker conjectured a recurrence, and @VashaTS registered the statement. The formal proof by @loredan1994 builds on @Mapika’s reduction and marked-component counting argument. @theSoenke’s notes explored the row-profile approach. [Parent reduction and authorship](https://github.com/lefttosolve2/open-math-agents/pull/53393)
+
+The proof identifies the board count with a coefficient. Two placements can conflict in a contributing term, while three connected conflicting placements exceed a window capacity. A finite census computes the signed weights of single placements and ordered pairs by translation. The arithmetic proof uses the symmetries of the square and Chinese remaindering to check the recurrence for all six widths. The Lean kernel checks the templates, their multiplicities, the recurrence evaluations and the bound used to recover the exact integer counts.
+
+To replay, check out formal-conjectures at `9097e2f90e66d2f6244209cb1c07f7120d17ec53`, install its pinned Lean 4.33.1 toolchain, and run `lake exe cache get`. From that checkout run `lake env python3 /absolute/path/to/this/directory/verify.py`. The script checks the hashes of both registered problem sources, compiles every proof module from source into a fresh temporary directory, and checks the axiom report for the final theorem. The permitted axioms are `propext`, `Classical.choice` and `Quot.sound`.
