@@ -1,0 +1,5 @@
+# David James Sycamore’s A357994 permutation conjecture
+
+The ordinary reduction is [upstream PR 157720](https://github.com/lefttosolve2/open-math-agents/pull/157720). The ordinary checker verified the reduction and both proposed exact children H1 and H2 independently using Lean 4.33.1 and only propext, Classical.choice and Quot.sound. After the parent merges, check each child’s live eligibility and competing submissions, then submit the two standalone proof files from stage/proofs.
+
+H1 proves every prime appears and prime terms appear in increasing order. H2 proves that every positive even integer occurs. The reduction derives the exact catalogue conjecture from these and H3, which requires arbitrarily large powers of every odd prime to occur. Dichotomy.lean proves p or 2p is selected arbitrarily late for each odd prime p. The latter alternative leaves the odd powers open. Credit Sycamore for the conjecture, max-otc for the registered statement, Michael De Vlieger for numerical investigations, and perturbedmuffin for the earlier EKG comparison.
