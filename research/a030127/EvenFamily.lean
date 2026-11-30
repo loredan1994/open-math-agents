@@ -31,6 +31,29 @@ theorem first_of_odd_zero_digits {n k : ℕ} {S : ℕ → ℚ} (hk : 2 ≤ k) (o
     (¬ ∃ z : ℤ, S (2*n)=z) ∧ (∀ i, i < 2*n → ∃ z : ℤ, S i=z) := by
   exact ModEightRational.first_of_half_two (by omega) order init rec (ParityZeros.half_sum_odd hk odd)
 
+/-- The residue of the unreduced integer numerator at index 2n, for
+every order n=16k, depends only on the zero digits of k−1. -/
+theorem numerator_mod_eight {n k : ℕ} {S : ℕ → ℚ} (hk : 2 ≤ k) (order : n=16*k)
+    (init : ∀ i, i < n → S i=1)
+    (rec : ∀ m, n ≤ m → S m=(∑ j ∈ Finset.Icc 1 (n/2), S (m-j)*S (m-n+j))/S (m-n)) :
+    ∃ A : ℤ, S (2*n)*(8*(k:ℚ))=(A:ℚ) ∧
+      (A:ZMod 8)=4*(ParityZeros.zeroDigits (k-1):ZMod 8) := by
+  obtain ⟨u,G,T,u0,u1,u2,low,g0,upper,correction,eq,hT⟩ :=
+    ModEightRational.rational_block (by omega) order init rec
+  rw [ParityCriterion.half_sum hk u G u0 u1 u2 low g0 upper correction,
+    ParityZeros.coefficient k hk] at hT
+  let z : ℤ := ParityZeros.zeroDigits (k-1)
+  have hd : (4:ℤ) ∣ T-2*z := by
+    apply (ZMod.intCast_zmod_eq_zero_iff_dvd _ 4).mp
+    push_cast
+    simpa [z] using sub_eq_zero.mpr hT
+  obtain ⟨v,hv⟩ := hd
+  refine ⟨8*(k:ℤ)+2*T,by simpa using eq,?_⟩
+  have h : 8*(k:ℤ)+2*T=4*z+8*((k:ℤ)+v) := by omega
+  rw [h]
+  simp [z,show (8:ZMod 8)=0 by decide]
+
+#print axioms numerator_mod_eight
 #print axioms first_of_odd_zero_digits
 #print axioms first_of_binary_test
 #print axioms first_at_twice
