@@ -13,3 +13,9 @@ All three results were checked in the pinned Lean 4.33.1 environment. The final 
 ## Credit
 
 The endpoint and length constraints build on @physbuzz and Cornelius Lytollis (@con123-gif). @yantisj2 established the 18-digit prefixes and the two-ended search. @intellicoins1 identified the fourteen departure patterns and proved the earlier-block convolution identity. The finite-fiber bound, the resulting long-word exclusion, and the certified complete-cut analysis here build on their work. [Initial reduction](https://github.com/lefttosolve2/open-math-agents/pull/7177) · [Prefix reduction](https://github.com/lefttosolve2/open-math-agents/pull/116127) · [First-departure reduction](https://github.com/lefttosolve2/open-math-agents/pull/151069) · [OEIS](https://oeis.org/A401895)
+
+## A family with one extra representation
+
+For every integer q ≥ 30 let B = 1,000,000, Q = B^q and G = 1 + B + … + B^(q−1). Consider a cut of 2q+1 blocks with occupied block positions {0,q} on the first side and {0,…,q−1,2q} on the second. Their sums hit every position from 0 to 2q exactly once and also hit 3q. This is an infinite family outside the complete-cut argument.
+
+`ReversalSixes.Near.one_extra_cannot_depart` excludes an exceptional next block given these numerical prefix values, the first 29-block head h0, the reversal and product equations, decimal digits, and at least 174 tail digits. The low prefix congruence survives the extra summand, and the error in the high prefix product is just 2B(B−1)Q. The certified h0 search then gives the contradiction. The checked theorem accepts the four prefix evaluations and the head values as hypotheses. Other incomplete-cut shapes and shorter tails remain open.
