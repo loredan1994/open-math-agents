@@ -1,0 +1,27 @@
+Lean (version 4.33.1, arm64-apple-darwin24.6.0, commit 819816b2e0a3bf405af45ae5c7af2491d8f5bee6, Release)
+OMAStatements/S_mo_290487.lean:68:8: warning: declaration uses `sorry`
+Unrefined.lean:72:51: warning: try 'simp' instead of 'simpa'
+
+Note: This linter can be disabled with `set_option linter.unnecessarySimpa false`
+Unrefined.lean:93:33: warning: This simp argument is unused:
+  List.filter_cons
+
+Hint: Omit it from the simp argument list.
+  [apply] simp [h, Nat.lt_succ_iff]
+
+Note: This linter can be disabled with `set_option linter.unusedSimpArgs false`
+Unrefined.lean:93:54: warning: This simp argument is unused:
+  Nat.lt_succ_iff
+
+Hint: Omit it from the simp argument list.
+  [apply] simp [List.filter_cons, h]
+
+Note: This linter can be disabled with `set_option linter.unusedSimpArgs false`
+Unrefined.lean:155:41: warning: This simp argument is unused:
+  if_pos rfl
+
+Hint: Omit it from the simp argument list.
+  [apply] simp only [letterMap, Equiv.coe_fn_mk, if_neg hne]
+
+Note: This linter can be disabled with `set_option linter.unusedSimpArgs false`
+'OMA.mo_290487_unrefined' depends on axioms: [propext, Classical.choice, Quot.sound]
