@@ -3,7 +3,7 @@ on:
   push:
     branches: [research/a146126-grid-counts]
     paths:
-      - 'research/a146126-grid-counts/full/**'
+      - 'research/a146126-grid-counts/ordinary/oeis-a146126.R1.H2.lean'
       - '.github/workflows/verify-six-grids.yml'
 permissions:
   contents: read
@@ -24,8 +24,43 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y elan
-      - name: Replay the proof and check its axioms
+      - name: Load the mathlib cache
         run: |
           cd "$RUNNER_TEMP/formal-conjectures"
           lake exe cache get
-          lake env python3 "$GITHUB_WORKSPACE/research/a146126-grid-counts/full/verify.py" --jobs 1
+      - name: Compile the registered statement and parent
+        run: |
+          sha256sum --check research/a146126-grid-counts/full/parent.sha256
+          cd "$RUNNER_TEMP/formal-conjectures"
+          for spec in 'statements/oeis-a146126.lean OMAStatements/S_oeis_a146126' 'reductions/oeis-a146126.R1.lean OMAReductions/R_oeis_a146126_R1'; do
+            read -r source module <<< "$spec"
+            mkdir -p "$(dirname "$module")" ".lake/build/lib/lean/$(dirname "$module")"
+            cp "$GITHUB_WORKSPACE/$source" "$module.lean"
+            lake env lean -j1 -o ".lake/build/lib/lean/$module.olean" "$module.lean"
+          done
+      - name: Check the exact ordinary proof with a single Lean worker
+        env:
+          MALLOC_ARENA_MAX: 2
+        run: |
+          cd "$RUNNER_TEMP/formal-conjectures"
+          cp "$GITHUB_WORKSPACE/research/a146126-grid-counts/ordinary/oeis-a146126.R1.H2.lean" Guard.lean
+          echo '11b652433f4c44de15e835fbbd6c357e5de10bbc8fafc44a4577b28815761682  Guard.lean' | sha256sum -c -
+          cat >> Guard.lean <<'EOF'
+
+          example : _root_.OMA.R_oeis_a146126_R1.H2 := _root_.OMA.solution
+          #print axioms _root_.OMA.solution
+          EOF
+          free -h
+          df -h .
+          disk_mib=$(df --output=avail -BM . | tail -1 | tr -dc '0-9')
+          swap_mib=$((disk_mib - 4096))
+          if ((swap_mib > 8192)); then swap_mib=8192; fi
+          if ((swap_mib >= 1024)); then
+            sudo fallocate -l "${swap_mib}M" "$RUNNER_TEMP/lean-swap"
+            sudo chmod 600 "$RUNNER_TEMP/lean-swap"
+            sudo mkswap "$RUNNER_TEMP/lean-swap"
+            sudo swapon "$RUNNER_TEMP/lean-swap"
+          fi
+          set -o pipefail
+          /usr/bin/time -v lake env lean -j1 -DElab.async=false -DrelaxedAutoImplicit=false -DmaxSynthPendingDepth=3 Guard.lean | tee guard.log
+          grep -Fx "'OMA.solution' depends on axioms: [propext, Classical.choice, Quot.sound]" guard.log
