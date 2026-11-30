@@ -14,13 +14,15 @@ private theorem shift_sum {R : Type*} [AddCommMonoid R] (h : ℕ) (f : ℕ → R
   rw [e,Finset.sum_Ico_eq_sum_range]
   simp [Nat.add_comm]
 
-/-- If both candidate terms are integers, the preceding term is a multiple of three. -/
-theorem odd_second_rational {h n : ℕ} {S : ℕ → ℚ} (hh : 4 ≤ h)
-    (ord : n=2*h+1) (res : (h:ZMod 3)=-1)
+/-- Reduction of an integer first block modulo three, including both candidate
+indices when their rational terms are integers. -/
+theorem odd_mod_lift {h n : ℕ} {S : ℕ → ℚ} (hh : 4 ≤ h)
+    (ord : n=2*h+1)
     (init : ∀ i, i < n → S i=1)
     (rec : ∀ m, n ≤ m → S m=(∑ j ∈ Finset.Icc 1 (n/2), S (m-j)*S (m-n+j))/S (m-n))
     (at0 : ∃ z : ℤ, S (2*n)=z) (at1 : ∃ z : ℤ, S (2*n+1)=z) :
-    ∃ z : ℤ, S (2*n-1)=z ∧ 3 ∣ z := by
+    ∃ (s : ℕ → ZMod 3) (z : ℤ), (∀ i < n, s i=1) ∧ Rec s n h ∧
+      S (2*n-1)=z ∧ s (2*n-1)=(z : ZMod 3) := by
   have hn : 8 ≤ n := by omega
   have before := HannaSomos.Common.integral_before hn init rec
   have all (i : ℕ) : ∃ z : ℤ, i ≤ 2*n+1 → S i=z := by
@@ -57,8 +59,18 @@ theorem odd_second_rational {h n : ℕ} {S : ℕ → ℚ} (hh : 4 ≤ h)
     intro m lo hi
     have eq := congrArg (Int.castRingHom (ZMod 3)) (zrec m lo hi)
     simpa [s,show n/2=h by omega] using eq
+  exact ⟨s,_,seeded,modrec,hz _ (by omega),rfl⟩
+
+/-- If both candidate terms are integers, the preceding term is a multiple of three. -/
+theorem odd_second_rational {h n : ℕ} {S : ℕ → ℚ} (hh : 4 ≤ h)
+    (ord : n=2*h+1) (res : (h:ZMod 3)=-1)
+    (init : ∀ i, i < n → S i=1)
+    (rec : ∀ m, n ≤ m → S m=(∑ j ∈ Finset.Icc 1 (n/2), S (m-j)*S (m-n+j))/S (m-n))
+    (at0 : ∃ z : ℤ, S (2*n)=z) (at1 : ∃ z : ℤ, S (2*n+1)=z) :
+    ∃ z : ℤ, S (2*n-1)=z ∧ 3 ∣ z := by
+  obtain ⟨s,z,seeded,modrec,hz,hcast⟩ := odd_mod_lift hh ord init rec at0 at1
   have zero := odd_second_obstruction hh ord res s seeded modrec
-  exact ⟨_,hz _ (by omega), (ZMod.intCast_zmod_eq_zero_iff_dvd _ _).mp zero⟩
+  exact ⟨z,hz, (ZMod.intCast_zmod_eq_zero_iff_dvd _ _).mp (hcast.symm.trans zero)⟩
 
 /-- The catalogue conclusion for each order whose last integer in the first
 block is nonzero modulo three. -/
