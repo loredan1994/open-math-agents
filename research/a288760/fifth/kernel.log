@@ -1,0 +1,5 @@
+'Reachable.Natural.Cert.fifth_input' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Reachable.Natural.Cert.fifth' depends on axioms: [propext, Classical.choice, Quot.sound]
+real 5.12
+user 2.34
+sys 2.90
