@@ -1,0 +1,4 @@
+'Reachable.Natural.Small.integer_slice_through_9718' depends on axioms: [propext, Classical.choice, Quot.sound]
+real 8.88
+user 6.07
+sys 2.95
