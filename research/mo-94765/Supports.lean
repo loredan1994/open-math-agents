@@ -244,4 +244,106 @@ theorem same_distances_of_no_separator (S T : Finset ℕ) (m : ℕ)
     exact iff_of_false (nohit S hs) (nohit T ht)
 
 #print axioms same_distances_of_no_separator
+
+def triple (S : Finset ℕ) (u v : ℕ) : Prop := ∃ z∈S, z+u∈S ∧ z+u+v∈S
+
+theorem triple_test (S : Finset ℕ) (u v : ℕ) :
+    digitSum ((10^(u+v)+10^v+8)*value S) = 10*S.card ↔ ¬triple S u v := by
+  let B := shift S v
+  let C := shift S (u+v)
+  let U := S ∪ B ∪ C
+  let f (i : ℕ) := (if i∈S then 8 else 0)+(if i∈B then 1 else 0)+(if i∈C then 1 else 0)
+  have sw (w : ℕ → ℕ) : ∑ i ∈ U, w i*f i =
+      (∑ i ∈ S, w i)*8+(∑ i ∈ B, w i)+(∑ i ∈ C, w i) := by
+    have restrict (A : Finset ℕ) (c : ℕ) (h : A ⊆ U) :
+        (∑ i ∈ U, w i*(if i∈A then c else 0)) = (∑ i ∈ A, w i)*c := by
+      rw [sum_mul]
+      calc
+        _ = ∑ i ∈ A, w i*(if i∈A then c else 0) := (sum_subset h (by intro i _ hi; simp [hi])).symm
+        _ = _ := sum_congr rfl (by intro i hi; simp [hi])
+    simp only [f, Nat.mul_add, sum_add_distrib]
+    rw [restrict S 8 (subset_trans subset_union_left subset_union_left),
+        restrict B 1 (subset_trans subset_union_right subset_union_left),
+        restrict C 1 subset_union_right, mul_one, mul_one]
+  have hv := sw (10^·)
+  change _ = value S*8+value B+value C at hv
+  rw [show value B = _ from shiftValue S v, show value C = _ from shiftValue S (u+v)] at hv
+  have hc := sw (fun _ => 1)
+  have cb : B.card = S.card := card_map _
+  have cc : C.card = S.card := card_map _
+  simp only [one_mul, sum_const, Nat.nsmul_eq_mul, mul_one, cb, cc] at hc
+  have val : (10^(u+v)+10^v+8)*value S = ∑ i ∈ U, 10^i*f i := by rw [hv]; ring
+  rw [val]
+  constructor
+  · intro he ⟨z,hz,hu,hv'⟩
+    let i := z+u+v
+    have ib : i∈B := mem_map.mpr ⟨z+u,hu,rfl⟩
+    have ic : i∈C := mem_map.mpr ⟨z,hz,by change z+(u+v)=z+u+v; omega⟩
+    have iS : i∈S := hv'
+    have iU : i∈U := mem_union_right _ ic
+    have h := collision U f i iU (by simp [f,ib,ic,iS])
+    omega
+  · intro h
+    have hf (i : ℕ) (_ : i∈U) : f i < 10 := by
+      have n : i∈S → i∈B → i∈C → False := by
+        intro hi hb hc'
+        obtain ⟨x,hx,hxi⟩ := mem_map.mp hb
+        obtain ⟨z,hz,hzi⟩ := mem_map.mp hc'
+        change x+v=i at hxi
+        change z+(u+v)=i at hzi
+        exact h ⟨z,hz,(show x=z+u by omega) ▸ hx,(show i=z+u+v by omega) ▸ hi⟩
+      dsimp [f]
+      split_ifs <;> simp_all
+    have hh := exactSum U f hf
+    omega
+
+def four (a b m : ℕ) : Finset ℕ := {0,a,b,m}
+
+private theorem four_pattern (a b m u v : ℕ) (ha : 0 < a) (hb : a < b) (hm : b < m)
+    (hu : 0 < u) (hv : 0 < v) (hw : u+v < m) :
+    triple (four a b m) u v ↔ (u=a ∧ u+v=b) ∨ (a+u=b ∧ b+v=m) := by
+  simp only [triple, four, mem_insert, mem_singleton]
+  constructor
+  · rintro ⟨z,hz,hzu,hzuv⟩
+    omega
+  · rintro (h|h)
+    · exact ⟨0,by omega⟩
+    · exact ⟨a,by omega⟩
+
+private theorem four_card (a b m : ℕ) (ha : 0 < a) (hb : a < b) (hm : b < m) :
+    (four a b m).card = 4 := by
+  simp [four, ne_of_lt ha, ne_of_lt (show 0 < b by omega), ne_of_lt (show 0 < m by omega),
+    ne_of_lt hb, ne_of_lt hm, ne_of_lt (show a < m by omega)]
+
+theorem four_ones (a b c d m : ℕ) (ha : 0 < a) (hb : a < b) (hm : b < m)
+    (hc : 0 < c) (hd : c < d) (hm' : d < m) (hne : a≠c ∨ b≠d) :
+    ∃ n, 0 < n ∧ n < value (four c d m) ∧
+    digitSum (n*value (four a b m)) ≠ digitSum (n*value (four c d m)) := by
+  by_contra! bad
+  have htop := single_le_sum (f := fun i => (10:ℕ)^i) (fun _ _ => Nat.zero_le _)
+    (show m∈four c d m by simp [four])
+  change 10^m ≤ value (four c d m) at htop
+  have transfer (u v : ℕ) (hu : 0 < u) (hv : 0 < v) (hw : u+v < m) :
+      ((u=a ∧ u+v=b) ∨ (a+u=b ∧ b+v=m)) →
+      ((u=c ∧ u+v=d) ∨ (c+u=d ∧ d+v=m)) := by
+    have hlow := Nat.pow_le_pow_right (by decide : 0 < (10:ℕ)) (show v ≤ u+v by omega)
+    have hhigh := Nat.pow_le_pow_right (by decide : 0 < (10:ℕ)) (show u+v+1 ≤ m by omega)
+    rw [pow_succ] at hhigh
+    have hten : 10 ≤ (10:ℕ)^(u+v) := Nat.pow_le_pow_right (by decide : 0 < (10:ℕ)) (show 1 ≤ u+v by omega)
+    have he := bad (10^(u+v)+10^v+8) (by positivity) (by omega)
+    have ht := triple_test (four a b m) u v
+    have ht' := triple_test (four c d m) u v
+    rw [four_card _ _ _ ha hb hm, he] at ht
+    rw [four_card _ _ _ hc hd hm'] at ht'
+    rw [four_pattern _ _ _ _ _ ha hb hm hu hv hw] at ht
+    rw [four_pattern _ _ _ _ _ hc hd hm' hu hv hw] at ht'
+    intro hx
+    by_contra hn
+    exact (ht.mp (ht'.mpr hn)) hx
+  have h1 := transfer a (b-a) ha (by omega) (by omega) (by omega)
+  have h2 := transfer (b-a) (m-b) (by omega) (by omega) (by omega) (by omega)
+  omega
+
+#print axioms triple_test
+#print axioms four_ones
 end DecimalSupports
