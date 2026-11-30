@@ -1,0 +1,3 @@
+'HannaSomos.EvenFamily.first_of_odd_zero_digits' depends on axioms: [propext, Classical.choice, Quot.sound]
+'HannaSomos.EvenFamily.first_of_binary_test' depends on axioms: [propext, Classical.choice, Quot.sound]
+'HannaSomos.EvenFamily.first_at_twice' depends on axioms: [propext, Classical.choice, Quot.sound]

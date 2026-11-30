@@ -1,4 +1,5 @@
-import ParityTree
+import ParityCriterion
+import ParityNormalize
 
 /-!
 # First numerator at orders 16k, modulo eight
@@ -6,8 +7,9 @@ import ParityTree
 Mathematical derivation for Paul D. Hanna's OEIS A030127. The unweighted
 initial block and its geometric differences appear in Hernandez Juan,
 *A Note on Somos Sequences*, section 2.1. The binary-index calculation
-below starts from that recurrence. This comment records a mathematical proof.
-The calculation has not yet been translated into kernel-checked Lean.
+below starts from that recurrence. The checked declarations ParityNormalize.normalized and ParityCriterion.half_sum
+formalize the block and its binary-digit evaluation. ParityCriterion.half_sum_family
+specializes the calculation to the family n=112·2^r.
 
 Take n=16k, h=n/2=8k, q=h/2-1=4k-1 (k≥2). Let Q be the numerator at
 2n. Then
