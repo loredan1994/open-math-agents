@@ -10,7 +10,7 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -28,4 +28,4 @@ jobs:
         run: |
           cd "$RUNNER_TEMP/formal-conjectures"
           lake exe cache get
-          lake env python3 "$GITHUB_WORKSPACE/research/a146126-grid-counts/full/verify.py"
+          lake env python3 "$GITHUB_WORKSPACE/research/a146126-grid-counts/full/verify.py" --jobs 1

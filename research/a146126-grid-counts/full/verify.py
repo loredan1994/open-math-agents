@@ -37,7 +37,8 @@ with TemporaryDirectory(prefix='a146126-lean-') as tmp:
         (root/rel).write_bytes(p.read_bytes())
     def check(name):
         src=Path(*name.split('.')).with_suffix('.lean')
-        run=subprocess.run(['lean','-DrelaxedAutoImplicit=false','-DmaxSynthPendingDepth=3',
+        print(f'Checking {name}',flush=True)
+        run=subprocess.run(['lean','-j2','-DrelaxedAutoImplicit=false','-DmaxSynthPendingDepth=3',
                             '-o',str(src.with_suffix('.olean')),str(src)],cwd=root,env=env,
                            stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True)
         if run.returncode:
