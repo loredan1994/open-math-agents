@@ -1753,4 +1753,792 @@ theorem exact_grouped (k : ℕ) : OMA.S_oeis_a146126.a (k+4) = grouped k := by
 end HardinRowBoundary.PackedCount
 end
 
+section
+/-! ## KernelCache -/
+namespace HardinRowBoundary.KernelCache
+
+open Memo (paths)
+
+/-- A bucket carries its actual key. Collisions only discard an older memoized
+entry; querying a colliding key never changes the answer. -/
+abbrev Cache (S : Type) := Std.TreeMap ℕ ((ℕ × S) × ℕ)
+
+variable {S : Type} [DecidableEq S]
+
+def read (code : ℕ → S → ℕ) (cache : Cache S) (k : ℕ) (s : S) : Option ℕ :=
+  match cache[code k s]? with
+  | none => none
+  | some (key,v) => if key = (k,s) then some v else none
+
+private def collect {C : Type} (f : S → C → ℕ × C) : List S → ℕ → C → ℕ × C
+  | [], total, cache => (total,cache)
+  | s :: rest, total, cache =>
+    let (v,next) := f s cache
+    collect f rest (total+v) next
+
+private theorem collect_good {C : Type} (good : C → Prop) (f : S → C → ℕ × C)
+    (value : S → ℕ) (hf : ∀ s c, good c → (f s c).1 = value s ∧ good (f s c).2)
+    (rows : List S) (total : ℕ) (cache : C) (hc : good cache) :
+    (collect f rows total cache).1 = total + (rows.map value).sum ∧
+    good (collect f rows total cache).2 := by
+  induction rows generalizing total cache with
+  | nil => simpa [collect] using hc
+  | cons s rs ih =>
+    obtain ⟨hv,ht⟩ := hf s cache hc
+    simpa [collect,hv,Nat.add_assoc] using ih (total+(f s cache).1) (f s cache).2 ht
+
+
+def cached (code : ℕ → S → ℕ) (edges : S → List S) (finish : S → ℕ) :
+    ℕ → S → Cache S → ℕ × Cache S
+  | 0, s, cache => (finish s, cache)
+  | k+1, s, cache =>
+    match read code cache (k+1) s with
+    | some v => (v,cache)
+    | none =>
+      let (v,next) := collect (cached code edges finish k) (edges s) 0 cache
+      (v,next.insert (code (k+1) s) ((k+1,s),v))
+
+def safe (code : ℕ → S → ℕ) (edges : S → List S) (finish : S → ℕ) (cache : Cache S) : Prop :=
+  ∀ k s v, read code cache k s = some v → v = paths edges finish s k
+
+private theorem safe_insert (code : ℕ → S → ℕ) (edges : S → List S) (finish : S → ℕ)
+    (cache : Cache S) (hc : safe code edges finish cache) (k : ℕ) (s : S) (v : ℕ)
+    (hv : v = paths edges finish s k) :
+    safe code edges finish (cache.insert (code k s) ((k,s),v)) := by
+  intro j t u h
+  unfold read at h
+  rw [Std.TreeMap.getElem?_insert] at h
+  by_cases he : compare (code k s) (code j t) = .eq
+  · rw [if_pos he] at h
+    by_cases eqKey : (k,s) = (j,t)
+    · cases eqKey
+      have hu : v=u := by simpa using h
+      exact hu ▸ hv
+    · simp [eqKey] at h
+  · rw [if_neg he] at h
+    exact hc j t u h
+
+theorem cached_correct (code : ℕ → S → ℕ) (edges : S → List S) (finish : S → ℕ)
+    (k : ℕ) (s : S) (cache : Cache S) (hc : safe code edges finish cache) :
+    (cached code edges finish k s cache).1 = paths edges finish s k ∧
+      safe code edges finish (cached code edges finish k s cache).2 := by
+  induction k generalizing s cache with
+  | zero => exact ⟨rfl,hc⟩
+  | succ k ih =>
+    cases h : read code cache (k+1) s with
+    | some v => simpa [cached,h] using And.intro (hc _ _ _ h) hc
+    | none =>
+      obtain ⟨hv,ht⟩ := collect_good (safe code edges finish) (cached code edges finish k)
+        (fun t => paths edges finish t k) ih (edges s) 0 cache hc
+      simp only [Nat.zero_add] at hv
+      simp only [cached,h]
+      exact ⟨hv,safe_insert code edges finish _ ht _ _ _ hv⟩
+
+def many (code : ℕ → S → ℕ) (edges : S → List S) (finish : S → ℕ) (k : ℕ) (seeds : List S) : ℕ :=
+  (collect (cached code edges finish k) seeds 0 ∅).1
+
+theorem many_correct (code : ℕ → S → ℕ) (edges : S → List S) (finish : S → ℕ) (k : ℕ)
+    (seeds : List S) : many code edges finish k seeds =
+      (seeds.map (fun s => paths edges finish s k)).sum := by
+  have h := collect_good (safe code edges finish) (cached code edges finish k)
+    (fun s => paths edges finish s k) (cached_correct code edges finish k) seeds 0 ∅
+    (fun _ _ _ h => by simp [read] at h)
+  simpa [many] using h.1
+
+/-- Exercise both insertion and retrieval in the kernel. -/
+example : many (fun k s : ℕ => 10*k+s) (fun n => [n+1,n+1]) id 2 [0,0] = 16 := by
+  decide +kernel
+
+end HardinRowBoundary.KernelCache
+end
+
+section
+/-! ## KernelShared -/
+namespace HardinRowBoundary.PackedCount
+open Transfer
+
+private def tripleCode (t : Triple) := (6*t.left+t.center)*6+t.right
+
+/-- The key uses the bounded three-window weights and bit rows. Correctness also
+covers a larger key field because KernelCache checks the complete stored state. -/
+def stateCode {w} (k : ℕ) (s : State w) : ℕ :=
+  let t := s.2
+  let b := (((k*(w+1) + t.remaining)*216 + tripleCode t.first)*216 +
+    tripleCode t.second)*216 + tripleCode t.capacity
+  match s.1 with
+  | none => b <<< (2*w+1)
+  | some (last,need) => (((b*2+1) <<< w) + last.toNat) <<< w ||| need.toNat
+
+def kernelShared (k : ℕ) : ℕ :=
+  let tab := CandidateRows.prepare (w := k+4) triple
+  KernelCache.many stateCode (CandidateRows.closingEdges tab PackedAdj.step) accepted
+    (k+2) (seeds (k+4))
+
+theorem exact_kernelShared (k : ℕ) : OMA.S_oeis_a146126.a (k+4) = kernelShared k := by
+  rw [exact_shared, shared, kernelShared, Memo.many_correct, KernelCache.many_correct]
+  congr 1
+  apply List.map_congr_left
+  intro s _
+  exact (CandidateRows.closing_paths PackedAdj.step triple PackedAdj.finish s (k+2)).symm
+
+end HardinRowBoundary.PackedCount
+end
+
+section
+/-! ## KernelFiveVerified -/
+open HardinRowBoundary.PackedCount
+
+set_option maxRecDepth 100000
+set_option maxHeartbeats 10000000
+theorem hardin_width_five : OMA.S_oeis_a146126.a 5 = 235 :=
+  (exact_kernelShared 1).trans (by decide +kernel)
+end
+
+section
+/-! ## Meet -/
+namespace HardinRowBoundary.Meet
+
+/-- Validate a strip while allowing a real neighbour at either cut edge. -/
+def strip {w} (above : Option (Row w)) : List (Row w) → Option (Row w) → Prop
+  | [], _ => True
+  | r::rs, below => valid above r (rs.head?.or below) ∧ strip (some r) rs below
+
+private theorem flip_valid {w} (a b : Option (Row w)) (r : Row w) :
+    valid a r b ↔ valid b r a := by
+  unfold valid
+  apply forall_congr'
+  intro i
+  tauto
+
+theorem strip_append {w} (a b : Option (Row w)) (xs ys : List (Row w)) :
+    strip a (xs++ys) b ↔ strip a xs (ys.head?.or b) ∧ strip (xs.getLast?.or a) ys b := by
+  induction xs generalizing a with
+  | nil => simp [strip]
+  | cons x xs ih =>
+    simp only [List.cons_append, strip, List.head?_append, ih (some x), and_assoc]
+    cases xs with
+    | nil => simp [strip]
+    | cons y ys => simp [List.getLast?_cons]
+
+theorem strip_reverse {w} (a b : Option (Row w)) (xs : List (Row w)) :
+    strip a xs.reverse b ↔ strip b xs a := by
+  induction xs generalizing a b with
+  | nil => simp [strip]
+  | cons x xs ih =>
+    rw [List.reverse_cons,strip_append,ih]
+    simp only [List.head?_cons, Option.some_or, List.getLast?_reverse,
+      strip, List.head?_nil, Option.none_or, and_true]
+    rw [flip_valid, and_comm]
+
+theorem strip_completes {w} (a : Option (Row w)) (x : Row w) (xs : List (Row w)) :
+    strip a (x::xs) none ↔ completes a x xs := by
+  induction xs generalizing a x with
+  | nil => simp [strip, completes]
+  | cons y ys ih => simp only [strip, List.head?_cons, Option.some_or, completes] at ih ⊢; rw [ih]
+
+theorem strip_ofFn {w k} (rows : Fin (k+1) → Row w) :
+    strip none (List.ofFn rows) none ↔
+      ∀ i, valid ((prev i).map rows) (rows i) ((nextRow i).map rows) := by
+  rw [List.ofFn_succ,strip_completes]
+  exact (indexed_iff_completes rows).symm
+
+/-- Both half-strips are scanned from the outside of the board toward the cut. -/
+theorem strip_meet {w} (left right : List (Row w)) :
+    strip none (left ++ right.reverse) none ↔
+    strip none left right.getLast? ∧ strip none right left.getLast? := by
+  rw [strip_append,strip_reverse]
+  simp
+
+/-- Deterministic boundary state after scanning a prefix. Each step checks the
+previous row, so only the final row can still have unsatisfied neighbours. -/
+def scan {w} (s : AdjMachine.State w) : List (Row w) → Option (AdjMachine.State w)
+  | [] => some s
+  | r::rs => (AdjMachine.step s r).bind fun t => scan t rs
+
+def endFits {w} (last mask : Row w) (below : Option (Row w)) : Bool :=
+  match below with
+  | none => AdjMachine.clear mask
+  | some r => AdjMachine.fills last mask r
+
+private theorem terminal {w} (a b : Option (Row w)) (x : Row w) :
+    endFits x (AdjMachine.needMask a x) b = true ↔ valid a x b := by
+  cases b with
+  | none => exact AdjMachine.clear_spec _ _
+  | some y => exact AdjMachine.fills_spec _ _ _
+
+private theorem scan_spec {w} (a b : Option (Row w)) (x : Row w) (xs : List (Row w)) :
+    strip a (x::xs) b ↔ ∃ r m, scan (some (x,AdjMachine.needMask a x)) xs = some (some (r,m)) ∧
+      (x::xs).getLast? = some r ∧ endFits r m b = true := by
+  induction xs generalizing a x with
+  | nil => simp [strip, scan, terminal]
+  | cons y ys ih =>
+    by_cases hf : AdjMachine.fills x (AdjMachine.needMask a x) y = true
+    · rw [show strip a (x::y::ys) b ↔ strip (some x) (y::ys) b by
+            simp [strip,(AdjMachine.fills_spec a x y).1 hf]]
+      simpa [scan, AdjMachine.step, hf] using ih (some x) y
+    · have hn := mt (AdjMachine.fills_spec a x y).2 hf
+      simp [strip, scan, AdjMachine.step, hf, hn]
+
+theorem boundary_spec {w} (x : Row w) (xs : List (Row w)) (b : Option (Row w)) :
+    strip none (x::xs) b ↔ ∃ r m, scan none (x::xs) = some (some (r,m)) ∧
+      (x::xs).getLast? = some r ∧ endFits r m b = true :=
+  scan_spec none b x xs
+
+def compatible {w} : Option (AdjMachine.State w) → Option (AdjMachine.State w) → Bool
+  | some (some (r,m)), some (some (t,n)) => AdjMachine.fills r m t && AdjMachine.fills t n r
+  | _, _ => false
+
+private theorem scan_last {w} (a : Option (Row w)) (x : Row w) (xs : List (Row w))
+    {r m : Row w} (h : scan (some (x,AdjMachine.needMask a x)) xs = some (some (r,m))) :
+    (x::xs).getLast? = some r := by
+  induction xs generalizing a x with
+  | nil => simp [scan] at h; simp [h.1]
+  | cons y ys ih =>
+    cases hf : AdjMachine.fills x (AdjMachine.needMask a x) y <;>
+      simp [scan, AdjMachine.step,hf] at h
+    simpa using ih (some x) y h
+
+theorem adjacency_join {w} (x y : Row w) (xs ys : List (Row w)) :
+    strip none ((x::xs) ++ (y::ys).reverse) none ↔
+      compatible (scan none (x::xs)) (scan none (y::ys)) = true := by
+  rw [strip_meet,boundary_spec,boundary_spec]
+  constructor
+  · rintro ⟨⟨r,m,ha,he,hf⟩,⟨t,n,hb,he',hf'⟩⟩
+    rw [he'] at hf
+    rw [he] at hf'
+    simp only [ha,hb,compatible,Bool.and_eq_true]
+    exact ⟨hf,hf'⟩
+  · intro h
+    generalize ha : scan none (x::xs) = left at h
+    generalize hb : scan none (y::ys) = right at h
+    rcases left with _ | _ | ⟨r,m⟩ <;> rcases right with _ | _ | ⟨t,n⟩ <;>
+      simp [compatible] at h
+    have he := scan_last none x xs ha
+    have he' := scan_last none y ys hb
+    exact ⟨⟨r,m,rfl,he,by simpa [he',endFits] using h.1⟩,
+      ⟨t,n,rfl,he',by simpa [he,endFits] using h.2⟩⟩
+
+
+/-- A half consists of the two rows at the outer board edge followed by its
+interior rows, listed inward. Only the totals and final pending mask affect a join. -/
+structure Summary (w : ℕ) where
+  boundary : Option (AdjMachine.State w)
+  first : Transfer.Signature
+  second : Transfer.Signature
+  interior : Transfer.Signature
+  deriving DecidableEq
+
+def summarize {w} (a b : Row w) (inside : List (Row w)) : Summary w :=
+  ⟨scan none (a::b::inside), Transfer.signature a, Transfer.signature b,
+    Transfer.bill Transfer.signature inside⟩
+
+def joined {w} (l r : Summary w) : Bool :=
+  compatible l.boundary r.boundary &&
+    decide (l.first = r.second ∧ l.second = r.first ∧
+      ∀ c, l.first c + l.second c + l.interior c + r.interior c = 5)
+
+private theorem weight_join {k} (rows : Fin (k+4) → Row (k+4))
+    (a b y x : Row (k+4)) (l r : List (Row (k+4))) (hlen : l.length+r.length = k)
+    (hw : List.ofFn rows = (a::b::l) ++ (y::x::r).reverse) :
+    signatureBudgets rows ↔ Transfer.signature a = Transfer.signature x ∧
+      Transfer.signature b = Transfer.signature y ∧ ∀ c : Fin 3,
+      Transfer.signature a c + Transfer.signature b c +
+        Transfer.bill Transfer.signature l c + Transfer.bill Transfer.signature r c = 5 := by
+  have he : List.ofFn rows = (a::b::(l++r.reverse)) ++ [x,y] := by
+    simpa [List.reverse_cons,List.append_assoc] using hw
+  rw [signatureBudgets_split rows a b x y (l++r.reverse) (by simpa using hlen) he]
+  simp only [weights, List.map_cons, List.map_append, List.map_reverse, List.sum_cons,
+    List.sum_append, List.sum_reverse, Transfer.signature, Transfer.bill]
+  constructor
+  · intro h
+    refine ⟨funext (fun c => (h c (by have := c.isLt; omega)).2.1),
+      funext (fun c => (h c (by have := c.isLt; omega)).2.2),?_⟩
+    intro c
+    have h' := (h c (by have := c.isLt; omega)).1
+    omega
+  · rintro ⟨h₁,h₂,hh⟩ c hc
+    let i : Fin 3 := ⟨c,by omega⟩
+    have he := hh i
+    exact ⟨by simpa [Nat.add_assoc,i] using he,congrFun h₁ i,congrFun h₂ i⟩
+
+/-- Pointwise join criterion for the very same predicate used to count the
+catalogue sequence, valid for every cut leaving two boundary rows on each side. -/
+theorem registered_join {k} (rows : Fin (k+4) → Row (k+4))
+    (a b y x : Row (k+4)) (l r : List (Row (k+4))) (hlen : l.length+r.length = k)
+    (hw : List.ofFn rows = (a::b::l) ++ (y::x::r).reverse) :
+    ((∀ i, valid ((prev i).map rows) (rows i) ((nextRow i).map rows)) ∧
+      signatureBudgets rows) ↔ joined (summarize a b l) (summarize y x r) = true := by
+  rw [← strip_ofFn, weight_join rows a b y x l r hlen hw,hw,adjacency_join]
+  simp only [joined,summarize, Bool.and_eq_true]
+  apply and_congr_right
+  intro _
+  exact ⟨fun h => decide_eq_true h, fun h => of_decide_eq_true h⟩
+
+/-- Grouping by any finite set of occurring summaries preserves multiplicities. -/
+theorem group_sum {A P : Type} [Fintype A] [DecidableEq P] (f : A → P) (g : P → ℕ) :
+    (∑ a, g (f a)) =
+      ∑ p ∈ Finset.univ.image f, (Finset.univ.filter fun a => f a = p).card * g p := by
+  calc
+    _ = ∑ p ∈ Finset.univ.image f, ∑ a ∈ Finset.univ.filter (fun a => f a = p), g (f a) :=
+      (Finset.sum_fiberwise_of_maps_to (fun a _ => Finset.mem_image_of_mem f (Finset.mem_univ a)) _).symm
+    _ = _ := by
+      apply Finset.sum_congr rfl
+      intro p _
+      calc
+        _ = ∑ _a ∈ Finset.univ.filter (fun a => f a=p), g p :=
+          Finset.sum_congr rfl (fun a ha => congrArg g (Finset.mem_filter.mp ha).2)
+        _ = _ := by simp
+
+/-- Each compatible pair of summaries contributes the product of its two counts. -/
+theorem product_count {A B P Q : Type} [Fintype A] [Fintype B] [DecidableEq P] [DecidableEq Q]
+    (l : A → P) (r : B → Q) (join : P → Q → Bool) :
+    (∑ a, ∑ b, if join (l a) (r b) then 1 else 0) =
+    ∑ x ∈ Finset.univ.image l, ∑ y ∈ Finset.univ.image r,
+      if join x y then
+        (Finset.univ.filter fun a => l a = x).card * (Finset.univ.filter fun b => r b = y).card
+      else 0 := by
+  rw [group_sum l (fun x => ∑ b, if join x (r b) then 1 else 0)]
+  apply Finset.sum_congr rfl
+  intro x _
+  rw [group_sum r (fun y => if join x y then 1 else 0), Finset.mul_sum]
+  apply Finset.sum_congr rfl
+  intro y _
+  cases join x y <;> simp
+
+
+private def reverseFn {A : Type} {n : ℕ} : (Fin n → A) ≃ (Fin n → A) where
+  toFun f i := f i.rev
+  invFun f i := f i.rev
+  left_inv f := by funext i; simp
+  right_inv f := by funext i; simp
+
+private theorem reverseFn_list {A : Type} {n} (f : Fin n → A) :
+    List.ofFn (reverseFn f) = (List.ofFn f).reverse := by
+  apply List.ext_getElem (by simp)
+  intro i hi hj
+  simp [reverseFn,Fin.rev, Nat.sub_sub, Nat.add_comm 1 i]
+
+private def castFn {A : Type} {m n : ℕ} (h : m=n) : (Fin m → A) ≃ (Fin n → A) :=
+  h ▸ Equiv.refl _
+
+private theorem castFn_list {A : Type} {m n} (h : m=n) (f : Fin m → A) :
+    List.ofFn (castFn h f) = List.ofFn f := by subst n; rfl
+
+abbrev Half (w m : ℕ) := Fin (m+2) → Row w
+
+private def boardEquiv (l r : ℕ) :
+    (Half (l+r+4) l × Half (l+r+4) r) ≃ (Fin (l+r+4) → Row (l+r+4)) :=
+  (Equiv.prodCongr (Equiv.refl _) reverseFn).trans
+    ((Fin.appendEquiv (l+2) (r+2)).trans (castFn (by omega)))
+
+private theorem boardEquiv_list {l r : ℕ} (a : Half (l+r+4) l) (b : Half (l+r+4) r) :
+    List.ofFn (boardEquiv l r (a,b)) = List.ofFn a ++ (List.ofFn b).reverse := by
+  change List.ofFn (castFn _ (Fin.append a (reverseFn b))) = _
+  rw [castFn_list, List.ofFn_fin_append, reverseFn_list]
+
+private def inner {w n} (a : Half w n) := List.ofFn fun i : Fin n => a i.succ.succ
+
+private theorem half_list {w n} (a : Half w n) :
+    List.ofFn a = a 0 :: a 1 :: inner a := by rw [List.ofFn_succ, List.ofFn_succ]; rfl
+
+def summary {w n} (a : Half w n) : Summary w := summarize (a 0) (a 1) (inner a)
+
+private theorem board_join {l r : ℕ} (a : Half (l+r+4) l) (b : Half (l+r+4) r) :
+    let rows := boardEquiv l r (a,b)
+    (signatureBudgets rows ∧ ∀ i, valid ((prev i).map rows) (rows i) ((nextRow i).map rows)) ↔
+      joined (summary a) (summary b) = true := by
+  dsimp only
+  rw [and_comm]
+  apply registered_join
+  · simp [inner]
+  · rw [boardEquiv_list, half_list a, half_list b]
+
+/-- Exact catalogue cardinality from the two half-summary histograms. Only
+summaries that occur appear in the support, and each admissible pair contributes
+the product of its independent multiplicities. -/
+theorem exact_count (l r : ℕ) [DecidableEq (Summary (l+r+4))] :
+    OMA.S_oeis_a146126.a (l+r+4) =
+      ∑ x ∈ Finset.univ.image (@summary (l+r+4) l),
+        ∑ y ∈ Finset.univ.image (@summary (l+r+4) r),
+          if joined x y then
+            (Finset.univ.filter (fun a : Half (l+r+4) l => summary a=x)).card *
+              (Finset.univ.filter (fun b : Half (l+r+4) r => summary b=y)).card
+          else 0 := by
+  rw [← product_count (@summary (l+r+4) l) (@summary (l+r+4) r) joined]
+  classical
+  rw [registered_signature_count (by omega), Nat.card_eq_fintype_card, Fintype.card_subtype,
+    Finset.card_filter, ← (boardEquiv l r).sum_comp, Fintype.sum_prod_type]
+  apply Finset.sum_congr rfl
+  intro a _
+  apply Finset.sum_congr rfl
+  intro b _
+  exact if_congr (board_join a b) rfl rfl
+
+
+private theorem scan_append {w} (state : AdjMachine.State w) (a b : List (Row w)) :
+    scan state (a++b) = (scan state a).bind (fun u => scan u b) := by
+  induction a generalizing state with
+  | nil => rfl
+  | cons x xs ih =>
+    cases he : AdjMachine.step state x <;> simp [scan,he,ih]
+
+def extend {w} (s : Summary w) (r : Row w) : Summary w :=
+  {s with boundary := s.boundary.bind (fun u => AdjMachine.step u r),
+          interior := fun c => s.interior c + Transfer.signature r c}
+
+/-- All prefixes giving the same summary have the same successor summary for
+every next row. This is the invariant for layer-by-layer half histograms. -/
+theorem summarize_snoc {w} (a b x : Row w) (inside : List (Row w)) :
+    summarize a b (inside++[x]) = extend (summarize a b inside) x := by
+  have hscan : scan none ((a::b::inside)++[x]) =
+      (scan none (a::b::inside)).bind (fun u => AdjMachine.step u x) := by
+    rw [scan_append]
+    cases ha : scan none (a::b::inside) with
+    | none => rfl
+    | some u => simp [scan]
+  unfold summarize extend
+  congr 1
+  funext c
+  simp [Transfer.bill]
+
+def viable {w} (s : Summary w) : Bool :=
+  s.boundary.join.isSome && decide (∀ c, s.first c + s.second c + s.interior c ≤ 5)
+
+theorem joined_viable {w} (l r : Summary w) (h : joined l r = true) :
+    viable l = true ∧ viable r = true := by
+  unfold joined at h
+  simp only [Bool.and_eq_true] at h
+  obtain ⟨hb,hv⟩ := h
+  obtain ⟨h₁,h₂,hc⟩ := of_decide_eq_true hv
+  have stateOK : l.boundary.join.isSome = true ∧ r.boundary.join.isSome = true := by
+    cases hl : l.boundary with
+    | none => simp [hl,compatible] at hb
+    | some u =>
+      cases u with
+      | none => simp [hl,compatible] at hb
+      | some p =>
+        cases hr : r.boundary with
+        | none => simp [hl,hr,compatible] at hb
+        | some v =>
+          cases v with
+          | none => simp [hl,hr,compatible] at hb
+          | some q => simp
+  have hL : ∀ c, l.first c + l.second c + l.interior c ≤ 5 := by
+    intro c
+    have := hc c
+    omega
+  have hR : ∀ c, r.first c + r.second c + r.interior c ≤ 5 := by
+    intro c
+    have := hc c
+    rw [h₁,h₂] at this
+    omega
+  simp only [viable,Bool.and_eq_true]
+  exact ⟨⟨stateOK.1,decide_eq_true hL⟩,⟨stateOK.2,decide_eq_true hR⟩⟩
+
+
+def key {w} (s : Summary w) := (s.first,s.second,s.interior)
+
+def complement {w} (s : Summary w) : Transfer.Signature × Transfer.Signature × Transfer.Signature :=
+  (s.second,s.first,fun c => 5 - (s.first c + s.second c + s.interior c))
+
+/-- A viable prefix can search just one signature bucket of the opposite
+histogram. Only its two seam masks need to be checked within that bucket. -/
+theorem joined_iff_complement {w} (l r : Summary w) :
+    joined l r = true ↔ viable l = true ∧ key r = complement l ∧
+      compatible l.boundary r.boundary = true := by
+  constructor
+  · intro h
+    have hl := (joined_viable l r h).1
+    unfold joined at h
+    simp only [Bool.and_eq_true] at h
+    obtain ⟨hb,hv⟩ := h
+    obtain ⟨ha,he,hs⟩ := of_decide_eq_true hv
+    refine ⟨hl,?_,hb⟩
+    simp only [key,complement,Prod.mk.injEq]
+    refine ⟨he.symm,ha.symm,funext (fun c => ?_)⟩
+    have := hs c
+    omega
+  · rintro ⟨hl,hk,hb⟩
+    unfold viable at hl
+    simp only [Bool.and_eq_true] at hl
+    have hcap := of_decide_eq_true hl.2
+    simp only [key,complement,Prod.mk.injEq] at hk
+    obtain ⟨h₁,h₂,hᵢ⟩ := hk
+    simp only [joined,Bool.and_eq_true]
+    refine ⟨hb,decide_eq_true ⟨h₂.symm,h₁.symm,fun c => ?_⟩⟩
+    have hsum := congrFun hᵢ c
+    have hbound := hcap c
+    omega
+
+end HardinRowBoundary.Meet
+end
+
+section
+/-! ## Saturated -/
+namespace HardinRowBoundary.Saturated
+
+def blank (n : ℕ) : Row n := fun _ => false
+
+@[simp] theorem weight_blank (n c : ℕ) : rowWeight (blank n) c = 0 := by simp [rowWeight,blank]
+
+theorem blank_of_weights {n : ℕ} (hn : 4 ≤ n) (r : Row n)
+    (h : ∀ c ≤ 2, rowWeight r c = 0) : r = blank n := by
+  funext j
+  change r j = false
+  by_contra hne
+  have hv : r j = true := by cases e : r j <;> simp_all
+  let c := min 2 j.val
+  have hc : c ≤ 2 := min_le_left _ _
+  have hj : c ≤ j.val := min_le_right _ _
+  have hj' : j.val < c+(n-2) := by dsimp [c]; have := j.isLt; omega
+  have hs := h c hc
+  unfold rowWeight at hs
+  have he := Finset.card_eq_zero.mp hs
+  have hm : j ∈ Finset.univ.filter (fun i : Fin n => c ≤ i.val ∧ i.val < c+(n-2) ∧ r i=true) :=
+    Finset.mem_filter.mpr ⟨Finset.mem_univ j,hj,hj',hv⟩
+  simp [he] at hm
+
+theorem blank_valid {n} (hn : 2 ≤ n) (a b : Option (Row n)) : valid a (blank n) b := by
+  intro j
+  left
+  by_cases hj : j.val=0
+  · exact ⟨⟨1,by omega⟩,Or.inr (by dsimp; omega),rfl⟩
+  · exact ⟨⟨j.val-1,by have := j.isLt; omega⟩,Or.inl (by dsimp; omega),rfl⟩
+
+def occupiedOK {n} (r : Row n) : Prop := ∀ j, r j = true → horizontal r j
+
+theorem between {n} (r : Row n) (a : Option (Row n))
+    (ha : a = none ∨ a = some (blank n)) :
+    valid a r (some (blank n)) ↔ occupiedOK r := by
+  constructor
+  · intro h j hj
+    have he := h j
+    rcases ha with rfl|rfl <;> simpa [agrees,blank,hj] using he
+  · intro h j
+    cases he : r j with
+    | true => exact Or.inl (h j he)
+    | false => exact Or.inr (Or.inr ⟨_,rfl,he.symm⟩)
+
+private theorem blank_run {n} (hn : 2 ≤ n) (k : ℕ) (a x : Row n) :
+    completes (some a) (blank n) (List.replicate k (blank n) ++ [x,blank n]) ↔ occupiedOK x := by
+  induction k generalizing a with
+  | zero => simp [completes,blank_valid hn,between x _ (Or.inr rfl)]
+  | succ k ih => simp [List.replicate_succ,completes,blank_valid hn,ih]
+
+theorem split_adjacency {n} (hn : 2 ≤ n) (k : ℕ) (a x : Row n) :
+    completes none a (blank n :: (List.replicate k (blank n) ++ [x,blank n])) ↔
+      occupiedOK a ∧ occupiedOK x := by
+  simp only [completes,between a _ (Or.inl rfl),blank_run hn]
+
+/-- A first row that consumes all three budgets forces every remaining row of
+the top window to be empty; the lower two rows repeat the boundary signatures. -/
+theorem forced {k : ℕ} (rows : Fin (k+4) → Row (k+4))
+    (a b x y : Row (k+4)) (mid : List (Row (k+4))) (hm : mid.length=k)
+    (hs : List.ofFn rows = (a::b::mid) ++ [x,y]) (ha : ∀ c ≤ 2, rowWeight a c=5) :
+    signatureBudgets rows ↔ b = blank _ ∧ mid = List.replicate k (blank _) ∧
+      (∀ c ≤ 2, rowWeight x c=5) ∧ y = blank _ := by
+  rw [signatureBudgets_split rows a b x y mid hm hs]
+  constructor
+  · intro h
+    have each (c : ℕ) (hc : c ≤ 2) : ∀ r ∈ b::mid, rowWeight r c = 0 := by
+      have eq := (h c hc).1
+      change rowWeight a c + ((b::mid).map (fun r => rowWeight r c)).sum = 5 at eq
+      have hz : ((b::mid).map (fun r => rowWeight r c)).sum = 0 := by rw [ha c hc] at eq; omega
+      intro r hr
+      exact (List.sum_eq_zero_iff.mp hz) _ (List.mem_map.mpr ⟨r,hr,rfl⟩)
+    have hb := blank_of_weights (by omega) b (fun c hc => each c hc _ (by simp))
+    refine ⟨hb,?_,fun c hc => ((h c hc).2.1).symm.trans (ha c hc),?_⟩
+    · apply List.eq_replicate_iff.mpr
+      exact ⟨hm,fun r hr => blank_of_weights (by omega) r (fun c hc => each c hc r (by simp [hr]))⟩
+    · apply blank_of_weights (by omega)
+      intro c hc
+      simpa [hb] using (h c hc).2.2.symm
+  · rintro ⟨rfl,rfl,hx,rfl⟩ c hc
+    simp [weights,ha c hc,hx c hc]
+
+
+def pattern {n} (k : ℕ) (a x : Row n) : List (Row n) :=
+  (a::blank n::List.replicate k (blank n)) ++ [x,blank n]
+
+def legal {n} (a : Row n) : Prop := (∀ c ≤ 2, rowWeight a c=5) ∧ occupiedOK a
+
+def qualified {k : ℕ} (rows : Fin (k+4) → Row (k+4)) : Prop :=
+  signatureBudgets rows ∧
+  (∀ i, valid ((prev i).map rows) (rows i) ((nextRow i).map rows)) ∧
+  (∀ c ≤ 2, rowWeight (rows 0) c=5)
+
+theorem pattern_iff {k : ℕ} (rows : Fin (k+4) → Row (k+4)) :
+    qualified rows ↔ ∃ a x, legal a ∧ legal x ∧ List.ofFn rows = pattern k a x := by
+  constructor
+  · rintro ⟨hbud,hadj,htop⟩
+    obtain ⟨a,b,mid,x,y,hm,hs⟩ := exists_row_parts rows
+    have h0 : rows 0 = a := by simpa [List.ofFn_succ] using congrArg List.head? hs
+    rw [h0] at htop
+    obtain ⟨rfl,rfl,hx,rfl⟩ := (forced rows a b x y mid hm hs htop).mp hbud
+    have h := (AdjMachine.follows_ofFn rows).mpr hadj
+    rw [hs] at h
+    change Transfer.follows AdjMachine.step AdjMachine.finish none
+      (a :: blank _ :: (List.replicate k (blank _) ++ [x,blank _])) = true at h
+    rw [AdjMachine.follows_start,split_adjacency (by omega)] at h
+    exact ⟨a,x,⟨htop,h.1⟩,⟨hx,h.2⟩,hs⟩
+  · rintro ⟨a,x,⟨ha,hao⟩,⟨hx,hxo⟩,hs⟩
+    have h0 : rows 0 = a := by simpa [List.ofFn_succ,pattern] using congrArg List.head? hs
+    refine ⟨?_,?_,h0 ▸ ha⟩
+    · exact (forced rows a _ x _ _ (List.length_replicate) hs ha).mpr ⟨rfl,rfl,hx,rfl⟩
+    · apply (AdjMachine.follows_ofFn rows).mp
+      rw [hs]
+      change Transfer.follows AdjMachine.step AdjMachine.finish none
+        (a :: blank _ :: (List.replicate k (blank _) ++ [x,blank _])) = true
+      rw [AdjMachine.follows_start,split_adjacency (by omega)]
+      exact ⟨hao,hxo⟩
+
+def layout {n} (k : ℕ) (a x : Row n) (i : Fin (k+4)) : Row n :=
+  (pattern k a x)[i.val]'(by simp [pattern]; omega)
+
+theorem unfold_layout {n} (k : ℕ) (a x : Row n) :
+    List.ofFn (layout k a x) = pattern k a x := by
+  apply List.ext_getElem
+  · simp [pattern]
+  · intro i hi hj
+    simp only [List.getElem_ofFn, layout]
+
+theorem pattern_inj {n k} {a x b y : Row n} (h : pattern k a x = pattern k b y) :
+    a=b ∧ x=y := by
+  have ha := congrArg List.head? h
+  have hx := congrArg (fun l => l.reverse.tail.head?) h
+  exact ⟨by simpa [pattern] using ha, by simpa [pattern] using hx⟩
+
+/-- If the first row uses all five available cells in each window, the only
+choices left are two independent legal rows. -/
+theorem square (k : ℕ) :
+    Nat.card {rows : Fin (k+4) → Row (k+4) // qualified rows} =
+      (Nat.card {r : Row (k+4) // legal r})^2 := by
+  classical
+  let Q := {r : Row (k+4) // legal r}
+  let B := {rows : Fin (k+4) → Row (k+4) // qualified rows}
+  let f : Q × Q → B := fun ⟨a,x⟩ => ⟨layout k a.val x.val,
+    (pattern_iff _).mpr ⟨a.val,x.val,a.prop,x.prop,unfold_layout _ _ _⟩⟩
+  have bij : Function.Bijective f := by
+    constructor
+    · rintro ⟨a,x⟩ ⟨b,y⟩ he
+      have e := congrArg (fun q : B => List.ofFn q.val) he
+      change List.ofFn (layout k a.val x.val) = List.ofFn (layout k b.val y.val) at e
+      simp only [unfold_layout] at e
+      obtain ⟨ha,hx⟩ := pattern_inj e
+      exact Prod.ext (Subtype.ext ha) (Subtype.ext hx)
+    · intro q
+      obtain ⟨a,x,ha,hx,he⟩ := (pattern_iff q.val).mp q.prop
+      refine ⟨(⟨a,ha⟩,⟨x,hx⟩),Subtype.ext ?_⟩
+      apply List.ofFn_injective
+      exact (unfold_layout k a x).trans he.symm
+  exact (Nat.card_congr (Equiv.ofBijective f bij).symm).trans (by simp [Q,Nat.card_prod,pow_two])
+
+end HardinRowBoundary.Saturated
+end
+
+section
+/-! ## SaturatedEval -/
+namespace HardinRowBoundary.Saturated
+open PackedAdj
+
+def supported {n} (r : BitVec n) : Bool := decide (r &&& lackHorizontal r = 0)
+
+theorem supported_iff {n} (r : BitVec n) : supported r = true ↔ occupiedOK (decode r) := by
+  simp only [supported,decide_eq_true_eq,BitVec.eq_of_getLsbD_eq_iff]
+  constructor
+  · intro h i hi
+    apply (matches_spec r i).mp
+    have hv := h i.val i.isLt
+    change r.getLsbD i.val = true at hi
+    cases hbit : (left r ||| right r).getLsbD i.val with
+    | true => rfl
+    | false => simp only [BitVec.getLsbD_and, lackHorizontal, BitVec.getLsbD_not,
+        hi, hbit, BitVec.getLsbD_zero] at hv; simp [i.isLt] at hv
+  · intro h j hj
+    cases hr : r.getLsbD j with
+    | false => simp [BitVec.getLsbD_and,hr]
+    | true =>
+      have hm := (matches_spec r ⟨j,hj⟩).mpr (h ⟨j,hj⟩ hr)
+      change (left r ||| right r).getLsbD j = true at hm
+      simp only [BitVec.getLsbD_and, lackHorizontal, BitVec.getLsbD_not, hr, hm,
+        BitVec.getLsbD_zero]
+      simp
+
+def rowOK {n} (r : BitVec n) : Bool :=
+  decide (PackedCount.triple r = ⟨5,5,5⟩) && supported r
+
+theorem rowOK_iff {n} (r : BitVec n) : rowOK r = true ↔ legal (decode r) := by
+  rw [rowOK,Bool.and_eq_true,decide_eq_true_eq,supported_iff]
+  apply and_congr_left
+  intro _
+  constructor
+  · intro he c hc
+    have h := congrFun ((PackedCount.triple_value r).symm.trans (congrArg Transfer.Triple.value he))
+      (⟨c,by omega⟩ : Fin 3)
+    change rowWeight (decode r) c = (⟨5,5,5⟩ : Transfer.Triple).value ⟨c,by omega⟩ at h
+    interval_cases c <;> exact h
+  · intro h
+    apply Transfer.Triple.value_inj.mp
+    rw [PackedCount.triple_value]
+    funext i
+    fin_cases i <;> apply h <;> decide
+
+def tally (n : ℕ) : ℕ := PackedSum.sum (w := n) fun r => if rowOK r then 1 else 0
+
+theorem tally_card (n : ℕ) : tally n = Nat.card {r : Row n // legal r} := by
+  let _ : Fintype (BitVec n) := Fintype.ofEquiv _ BitVec.equivFin.toEquiv.symm
+  have he := (rowEquiv n).subtypeEquiv (fun r => rowOK_iff r)
+  rw [← Nat.card_congr he,tally,PackedSum.sum_spec,Nat.card_eq_fintype_card,
+      Fintype.card_subtype,Finset.card_filter]
+
+theorem saturated_count (k : ℕ) : Nat.card {rows : Fin (k+4) → Row (k+4) // qualified rows}
+    = (tally (k+4))^2 := (square k).trans (congrArg (fun t : ℕ => t^2) (tally_card _).symm)
+
+end HardinRowBoundary.Saturated
+end
+
+section
+/-! ## groups.SaturatedCounts -/
+namespace HardinRowBoundary.Saturated
+set_option maxRecDepth 30000
+set_option maxHeartbeats 4000000
+
+theorem class_7 : Nat.card {rows : Fin 7 → Row 7 // qualified (k:=3) rows} = 1 :=
+  (saturated_count 3).trans (congrArg (fun t : ℕ => t^2) (show tally 7 = 1 by decide +kernel))
+
+theorem class_8 : Nat.card {rows : Fin 8 → Row 8 // qualified (k:=4) rows} = 16 :=
+  (saturated_count 4).trans (congrArg (fun t : ℕ => t^2) (show tally 8 = 4 by decide +kernel))
+
+theorem class_9 : Nat.card {rows : Fin 9 → Row 9 // qualified (k:=5) rows} = 64 :=
+  (saturated_count 5).trans (congrArg (fun t : ℕ => t^2) (show tally 9 = 8 by decide +kernel))
+
+theorem class_10 : Nat.card {rows : Fin 10 → Row 10 // qualified (k:=6) rows} = 196 :=
+  (saturated_count 6).trans (congrArg (fun t : ℕ => t^2) (show tally 10 = 14 by decide +kernel))
+
+theorem class_11 : Nat.card {rows : Fin 11 → Row 11 // qualified (k:=7) rows} = 484 :=
+  (saturated_count 7).trans (congrArg (fun t : ℕ => t^2) (show tally 11 = 22 by decide +kernel))
+
+theorem class_12 : Nat.card {rows : Fin 12 → Row 12 // qualified (k:=8) rows} = 1024 :=
+  (saturated_count 8).trans (congrArg (fun t : ℕ => t^2) (show tally 12 = 32 by decide +kernel))
+end HardinRowBoundary.Saturated
+end
+
 #print axioms HardinRowBoundary.PackedCount.exact_grouped
+
+#print axioms hardin_width_five
+
+#print axioms HardinRowBoundary.Meet.exact_count
+
+#print axioms HardinRowBoundary.Saturated.square
+
+#print axioms HardinRowBoundary.Saturated.class_7
+
+#print axioms HardinRowBoundary.Saturated.class_8
+
+#print axioms HardinRowBoundary.Saturated.class_9
+
+#print axioms HardinRowBoundary.Saturated.class_10
+
+#print axioms HardinRowBoundary.Saturated.class_11
+
+#print axioms HardinRowBoundary.Saturated.class_12
