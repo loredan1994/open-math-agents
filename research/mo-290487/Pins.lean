@@ -152,8 +152,122 @@ theorem two_compatible {N : ℕ} {J : Finset (Fin (N+1))} {p q : Fin (N+2)}
 
 @[simp] theorem slots_marks {N : ℕ} (J : Finset (Fin N)) : slots (marks J) = J.map Fin.castSuccEmb := by
   ext i
-  simp [slots, marks, Finset.mem_map, Finset.mem_image, Function.comp_def]
+  simp [slots, marks, Finset.mem_map, Finset.mem_image]
 
+theorem one_slots {N : ℕ} {J : Finset (Fin N)} {p : Fin (N+1)}
+    (free : ∀ j∈J, j.castSucc≠p) : (slots (onePins J p)).card = J.card + 1 := by
+  have notMem : p ∉ J.map Fin.castSuccEmb := by
+    intro hm
+    obtain ⟨j,hj,e⟩ := Finset.mem_map.mp hm
+    exact free _ hj e
+  simp [onePins, notMem]
+
+theorem two_slots {N : ℕ} {J : Finset (Fin (N+1))} {p q : Fin (N+2)}
+    (ne : q≠p) (free : ∀ j∈J, j.castSucc≠p) (overlap : ∀ j∈J, j.castSucc=q ↔ j=0) :
+    (slots (twoPins J p q)).card = J.card + 1 + (if (0:Fin (N+1))∈J then 0 else 1) := by
+  have hm : q∈slots (onePins J p) ↔ (0:Fin (N+1))∈J := by
+    simp only [onePins,slots_insert,slots_marks,Finset.mem_insert,ne,false_or,Finset.mem_map]
+    constructor
+    · rintro ⟨j,hj,e⟩; have eq := (overlap j hj).mp e;simpa [eq] using hj
+    · intro h;exact ⟨0,h,(overlap 0 h).mpr rfl⟩
+  by_cases zero : (0:Fin (N+1))∈J
+  · simp [twoPins,hm.mpr zero,one_slots free,zero]
+  · have hq : q ∉ slots (onePins J p) := fun mem => zero (hm.mp mem)
+    simp [twoPins,hq,one_slots free,zero]
+
+/-- Increasing enumeration of unoccupied positions. -/
+noncomputable def slotOrder {n : ℕ} (G : Graph (Fin n)) : Fin (n-(slots G).card) ≃o OpenSlots G := by
+  classical
+  apply monoEquivOfFin
+  rw [Fintype.card_compl_set]
+  simp
+
+/-- Increasing enumeration of unused letters. -/
+noncomputable def letterOrder {n : ℕ} (G : Graph (Fin n)) (h : Compatible G) :
+    Fin (n-(slots G).card) ≃o OpenLetters G := by
+  classical
+  have eq : (slots G).card = (letters G).card := by simpa using Fintype.card_congr (prescribed G h)
+  apply monoEquivOfFin
+  rw [Fintype.card_compl_set]
+  simp [eq]
+
+/-- Renumber both ordered complements consecutively after deleting prescribed entries. -/
+noncomputable def compress {n : ℕ} (G : Graph (Fin n)) (h : Compatible G) :
+    {π : Equiv.Perm (Fin n) // Matches G π} ≃ Equiv.Perm (Fin (n-(slots G).card)) :=
+  (deletePins G h).trans (Equiv.equivCongr (slotOrder G).toEquiv.symm (letterOrder G h).toEquiv.symm)
+
+theorem compress_at {n : ℕ} (G : Graph (Fin n)) (h : Compatible G)
+    (π : {π : Equiv.Perm (Fin n) // Matches G π}) (i : Fin (n-(slots G).card)) :
+    (letterOrder G h (compress G h π i)).val = π.val (slotOrder G i).val := by
+  change (letterOrder G h ((letterOrder G h).symm (deletePins G h π (slotOrder G i)))).val = _
+  rw [OrderIso.apply_symm_apply,deletePins_apply]
+
+open OMA.S_mo_290487
+
+theorem prescribed_location {n : ℕ} (π : Equiv.Perm (Fin n)) (p x : Fin n) :
+    π p = x ↔ (word π).idxOf (x.val+1) = p.val := by
+  rw [idxOf_word]
+  constructor
+  · rintro rfl;simp
+  · intro eq
+    have E : π.symm x=p := Fin.ext eq
+    rw [← E,π.apply_symm_apply]
+
+theorem marked_entry {N : ℕ} (π : Equiv.Perm (Fin (N+1))) (j : Fin N) :
+    π j.castSucc = j.succ ↔ entry (word π) j.val = j.val+2 := by
+  have e := entry_word π j.castSucc
+  change entry (word π) j.val = (π j.castSucc).val + 1 at e
+  rw [e]
+  constructor
+  · rintro h;simp [h]
+  · intro h;apply Fin.ext;change (π j.castSucc).val = j.val+1;omega
+
+theorem one_matches_iff {N : ℕ} (J : Finset (Fin N)) (p : Fin (N+1)) (π : Equiv.Perm (Fin (N+1))) :
+    Matches (onePins J p) π ↔ (word π).idxOf 1 = p.val ∧ ∀ j∈J, entry (word π) j.val = j.val+2 := by
+  rw [onePins,matches_insert,matches_marks,prescribed_location]
+  simp [marked_entry]
+
+theorem two_matches_iff {N : ℕ} (J : Finset (Fin (N+1))) (p q : Fin (N+2)) (π : Equiv.Perm (Fin (N+2))) :
+    Matches (twoPins J p q) π ↔ (word π).idxOf 2 = q.val ∧ (word π).idxOf 1 = p.val ∧
+      ∀ j∈J, entry (word π) j.val = j.val+2 := by
+  simp [twoPins,matches_insert,one_matches_iff,prescribed_location]
+
+theorem one_possible {N : ℕ} (J : Finset (Fin N)) (p : Fin (N+1)) :
+    (∃ π, Matches (onePins J p) π) ↔ ∀ j∈J, j.castSucc≠p := by
+  constructor
+  · rintro ⟨π,m⟩ j hj hit
+    obtain ⟨v,rest⟩ := matches_insert.mp m
+    have succ := matches_marks.mp rest j hj
+    rw [hit,v] at succ
+    exact Fin.succ_ne_zero _ succ.symm
+  · intro free
+    let e := (compress _ (one_compatible free)).symm (Equiv.refl _)
+    exact ⟨e.val,e.property⟩
+
+theorem two_possible {N : ℕ} (J : Finset (Fin (N+1))) (p q : Fin (N+2)) :
+    (∃ π, Matches (twoPins J p q) π) ↔ q≠p ∧ (∀ j∈J, j.castSucc≠p) ∧
+      (∀ j∈J, j.castSucc=q ↔ j=0) := by
+  constructor
+  · rintro ⟨π,m⟩
+    obtain ⟨two,one⟩ := matches_insert.mp m
+    obtain ⟨v,rest⟩ := matches_insert.mp one
+    refine ⟨?_,(one_possible J p).mp ⟨π,one⟩,?_⟩
+    · intro eq
+      have z : (0:Fin (N+2))=1 := v.symm.trans (eq ▸ two)
+      simp at z
+    · intro j hj
+      have eq := matches_marks.mp rest j hj
+      refine ⟨fun hit => Fin.succ_injective _ ?_, fun z => π.injective ?_⟩
+      · change j.succ = (1 : Fin (N+2))
+        rw [←eq,hit,two]
+      · rw [eq,two,z];rfl
+  · rintro ⟨ne,free,overlap⟩
+    let e := (compress _ (two_compatible ne free overlap)).symm (Equiv.refl _)
+    exact ⟨e.val,e.property⟩
+
+#print axioms compress_at
+#print axioms two_matches_iff
+#print axioms two_slots
 #print axioms count
 #print axioms two_compatible
 end Vincular.Pins

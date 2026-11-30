@@ -1,6 +1,6 @@
 # The two anchored statistics in MathOverflow 290487
 
-This proof addresses both conjuncts of `OMA.S_mo_290487.main` in the merged Lean statement. It is a mathematical construction, awaiting formalization. FindStat posed the original question, including the four-statistic refinement, and SantaDemolisher contributed the public Lean statement. [FindStat's MathOverflow question](https://mathoverflow.net/questions/290487) · [Canonical Lean statement](https://github.com/lefttosolve2/open-math-agents/pull/116978/files)
+This proof addresses both conjuncts of `OMA.S_mo_290487.main` in the merged Lean statement. The pinned Lean proof of the entire construction is in FinalRoot.lean. FindStat posed the original question, including the four-statistic refinement, and SantaDemolisher contributed the public Lean statement. [FindStat's MathOverflow question](https://mathoverflow.net/questions/290487) · [Canonical Lean statement](https://github.com/lefttosolve2/open-math-agents/pull/116978/files)
 
 ## Simplifying the transformed statistics
 
