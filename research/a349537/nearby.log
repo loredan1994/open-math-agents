@@ -1,0 +1,4 @@
+'Sun349537.Nearby.excluded' depends on axioms: [propext, Classical.choice, Quot.sound]
+real 12.38
+user 9.53
+sys 2.94
